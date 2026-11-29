@@ -1,6 +1,6 @@
 # HARP-Net
 
-This repository contains the official implementation of **HARP-Net: Hierarchical Adaptive Refinement with Structural Priors for Medical Image Segmentation**, currently under review at *The Journal of Supercomputing*.
+This repository contains the official implementation of **HARP-Net: Hierarchical Adaptive Refinement with Structural Priors for Medical Image Segmentation**, which has been accepted for publication in *The Journal of Supercomputing*.
 
 ## Datasets
 
