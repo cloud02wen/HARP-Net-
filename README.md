@@ -1,12 +1,12 @@
 # HARP-Net
 
-This repository is the official implementation of “HARP-Net: Hierarchical Adaptive Refinement with Structural Priors for Medical Image Segmentation” which is currently under review for publication in the The Journal of Supercomputing. 
+This repository contains the official implementation of **HARP-Net: Hierarchical Adaptive Refinement with Structural Priors for Medical Image Segmentation**, currently under review at *The Journal of Supercomputing*.
 
-## 数据集
+## Datasets
 
-BUSI、GLAS 和 CVC-ClinicDB 的数据准备参照 U-KAN。 [U-KAN 数据准备](https://github.com/CUHK-AIM-Group/U-KAN)
+Follow the U-KAN instructions to prepare BUSI, GLAS, and CVC-ClinicDB. [U-KAN data preparation](https://github.com/CUHK-AIM-Group/U-KAN)
 
-将准备好的数据按以下结构放在 `inputs/` 下。
+Place the prepared datasets under `inputs/` using the following directory structure.
 
 ```text
 inputs/
@@ -21,34 +21,35 @@ inputs/
     └── masks/0/case.png
 ```
 
-## 环境安装
+## Installation
 
-使用 Python 3.10，并根据设备安装 PyTorch 2.4 或更新版本。 
+Use Python 3.10 and install PyTorch 2.4 or later for your hardware. Then install the remaining dependencies.
+
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-## 评估 HARP-Net
+## Evaluating HARP-Net
 
-将已训练的 `config.yml` 和 `model.pth` 放在对应的实验目录下。例如，将 BUSI 权重放在 `outputs/busi_HARPNet/`，运行以下命令。
+Place `config.yml` and `model.pth` in the corresponding run directory. For BUSI, place both files in `outputs/busi_HARPNet/` and run the following command.
 
 ```bash
 python val.py --name busi_HARPNet --output_dir ./outputs
 ```
 
-评估脚本报告分割指标，并将预测掩膜保存到实验目录中的 `out_val/`。
+The evaluation script reports segmentation metrics and saves the predicted masks in the run directory's `out_val/` subdirectory.
 
-## 训练 HARP-Net
+## Training HARP-Net
 
-以 BUSI 为例，使用 256×256 的输入尺寸训练。
+To train on BUSI with 256 × 256 inputs, run the following command.
 
 ```bash
 python train.py --dataset busi --input_w 256 --input_h 256 --name busi_HARPNet --data_dir ./inputs
 ```
 
-GLAS 的默认输入尺寸为 512×512。BUSI 和 CVC-ClinicDB 默认使用 256×256。
+The default input size is 512 × 512 for GLAS and 256 × 256 for BUSI and CVC-ClinicDB.
 
-## 参考
+## References
 
 - [U-KAN](https://github.com/CUHK-AIM-Group/U-KAN)
 - [UWT-Net](https://github.com/zpc2002zpc/UWT-Net)
