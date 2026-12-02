@@ -1,5 +1,6 @@
 import argparse
 from pathlib import Path
+from threading import Lock
 
 import cv2
 import torch
@@ -19,6 +20,44 @@ METRICS = {
 }
 
 
+class CUDAGraphInference:
+    @torch.inference_mode()
+    def __init__(self, model, example):
+        if not example.is_cuda or model.training:
+            raise ValueError("CUDA Graph inference requires CUDA inputs and an evaluation model")
+
+        self.model = model
+        self._lock = Lock()
+        self._input = example.clone(memory_format=torch.preserve_format)
+        self._graph = torch.cuda.CUDAGraph()
+        with torch.cuda.device(example.device):
+            self._stream = torch.cuda.current_stream()
+            capture_stream = torch.cuda.Stream()
+            capture_stream.wait_stream(self._stream)
+            with torch.cuda.stream(capture_stream):
+                for _ in range(3):
+                    model(self._input)
+            self._stream.wait_stream(capture_stream)
+            with torch.cuda.graph(self._graph, stream=capture_stream):
+                self._output = model(self._input)
+
+    @torch.inference_mode()
+    def __call__(self, images):
+        if (
+            images.device != self._input.device
+            or images.shape != self._input.shape
+            or images.dtype != self._input.dtype
+            or images.stride() != self._input.stride()
+            or torch.cuda.current_stream(images.device) != self._stream
+        ):
+            return self.model(images)
+
+        with self._lock, torch.cuda.device(images.device):
+            self._input.copy_(images)
+            self._graph.replay()
+            return self._output.clone(memory_format=torch.preserve_format)
+
+
 def parse_args():
     parser = argparse.ArgumentParser(description="Evaluate a saved HARP-Net run and export its predicted masks.")
     parser.add_argument("--name", required=True, help="Name of the saved run directory")
@@ -28,6 +67,7 @@ def parse_args():
     parser.add_argument("--num_workers", type=int, help="Override the saved worker count")
     parser.add_argument("--batch_size", type=int, help="Override the saved batch size")
     parser.add_argument("--device", default="auto", help="auto, cpu, cuda or cuda:<index>")
+    parser.add_argument("--cuda_graph", action="store_true", help="Replay a CUDA graph for repeated input shapes")
     parser.add_argument("--profile", action="store_true", help="Report THOP MACs at the saved input size")
     parser.add_argument("--legacy_input_scaling", action="store_true",
                         help="Apply the extra post-normalization division by 255 used by older runs")
@@ -62,6 +102,8 @@ def main():
             config[key] = value
 
     device = resolve_device(args.device)
+    if args.cuda_graph and device.type != "cuda":
+        raise SystemExit("--cuda_graph requires a CUDA device")
     _, validation_data = segmentation_split(config)
     loader = DataLoader(
         validation_data, batch_size=config["batch_size"], num_workers=config["num_workers"],
@@ -82,11 +124,14 @@ def main():
             macs, _ = profile(model, inputs=(example,), verbose=False)
             print(f"THOP MACs: {macs / 1e9:.4f} G")
 
+        predictor = model
         for images, target, meta in tqdm(loader, desc="Validation"):
             images = images.to(device, non_blocking=True)
             if args.legacy_input_scaling:
                 images = images / 255
-            logits = model(images)
+            if args.cuda_graph and predictor is model:
+                predictor = CUDAGraphInference(model, images)
+            logits = predictor(images)
             prediction = logits.sigmoid() >= 0.5
             scores = overlap_metrics(prediction, target.to(device, non_blocking=True))
             for name, score in scores.items():
